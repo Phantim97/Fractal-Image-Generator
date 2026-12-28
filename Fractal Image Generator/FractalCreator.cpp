@@ -62,35 +62,42 @@ namespace frctl
 		omp_set_num_threads(omp_get_num_procs());
 		#endif
 
-		#pragma omp parallel for
-		for (int y = 0; y < height_; y++)
+		#pragma omp parallel
 		{
-			for (int x = 0; x < width_; x++)
+			std::vector<int> counts(frctl::Mandelbrot::MAX_ITERATIONS); //one per thread, added up at the end
+
+			#pragma omp for
+			for (int y = 0; y < height_; y++)
 			{
-				std::pair<double, double> coords = zoom_list_.do_zoom(x, y);
-
-				const int iterations = frctl::Mandelbrot::get_iterations(coords.first, coords.second);
-
-				fractal_[y * width_ + x] = iterations;
-
-				//Eliminate the maximum
-				if (iterations != frctl::Mandelbrot::MAX_ITERATIONS)
+				for (int x = 0; x < width_; x++)
 				{
-					histogram_[iterations]++;
-				}
+					std::pair<double, double> coords = zoom_list_.do_zoom(x, y);
 
+					const int iterations = frctl::Mandelbrot::get_iterations(coords.first, coords.second);
+
+					fractal_[y * width_ + x] = iterations;
+
+					//Eliminate the maximum
+					if (iterations != frctl::Mandelbrot::MAX_ITERATIONS)
+					{
+						counts[iterations]++;
+					}
+
+				}
+			}
+
+			#pragma omp critical
+			for (int i = 0; i < frctl::Mandelbrot::MAX_ITERATIONS; i++)
+			{
+				histogram_[i] += counts[i];
 			}
 		}
 	}
 
 	void FractalCreator::_calculate_range_totals()
 	{
+		//Not parallel: range_index carries on from the step before
 		int range_index = 0;
-		#ifdef _OPENMP
-		omp_set_dynamic(0);
-		omp_set_num_threads(omp_get_num_procs());
-		#endif
-		#pragma omp parallel for
 		for (int i = 0; i < frctl::Mandelbrot::MAX_ITERATIONS; i++)
 		{
 			int pixels = histogram_[i];
